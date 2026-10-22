@@ -64,6 +64,7 @@ are strict; unknown names fail startup.
 | `operation_timeout_ms` | `1000` | Positive operation deadline in milliseconds. |
 | `abandon_timeout_ms` | `5000` | Failure-reporting deadline, at least twice the operation timeout. |
 | `enable_telemetry` | `false` | Log aggregate KVCR timings, counters, and state at INFO every five seconds and on close/reset. |
+| `gc_full_collection_threshold` | `1000000` | Process-wide generation-2 GC threshold applied once with the freeze; `0` preserves current thresholds. Generation-0/1 thresholds stay unchanged. |
 | `trailing_capacity_divisor` | `1` | Positive integer reducing SWA-derived pools' page capacity in in-process DRAM; each retains at least one page. Guard capacities are configured separately. |
 | `replicated_source_rank_routing` | `false` | Opt in to fetching replicated KV from the corresponding source rank; requires the source topology described below. |
 

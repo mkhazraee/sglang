@@ -1,5 +1,6 @@
 """Direct GPU delivery ordering and ownership, with a controlled KVCR boundary."""
 
+import gc
 import json
 import threading
 import time
@@ -136,6 +137,7 @@ class TestKVCRDirectLinker(CustomTestCase):
             KVCRDirectLinker,
         )
 
+        self.addCleanup(gc.set_threshold, *gc.get_threshold())
         self.scope = get_context().override_server_args(model_path="dummy")
         self.scope.__enter__()
         self.addCleanup(self.scope.__exit__, None, None, None)
@@ -227,6 +229,32 @@ class TestKVCRDirectLinker(CustomTestCase):
             {call[4] for call in self.client.calls}, {self.linker._thread.ident}
         )
         self.assertTrue(all(call[1] == "deliver" for call in self.client.calls))
+
+    def test_full_gc_threshold_preserves_young_generations_and_applies_once(self):
+        initial = (5000, 20, 30)
+        for option, expected in ((None, 1_000_000), (1234, 1234), (0, initial[2])):
+            with self.subTest(option=option):
+                linker = (
+                    self.linker
+                    if option is None
+                    else self.ranked_linker({"gc_full_collection_threshold": option})[0]
+                )
+                gc.set_threshold(*initial)
+                linker._freeze_gc_once()
+                self.assertEqual(gc.get_threshold(), (*initial[:2], expected))
+                # Later calls must leave externally adjusted thresholds alone.
+                gc.set_threshold(*initial)
+                linker._freeze_gc_once()
+                self.assertEqual(gc.get_threshold(), initial)
+                linker.close()
+
+    def test_full_gc_threshold_rejects_invalid_options(self):
+        for option in (-1, True, 1.5, "1000000"):
+            with (
+                self.subTest(option=option),
+                self.assertRaisesRegex(ValueError, "gc_full_collection_threshold"),
+            ):
+                self.ranked_linker({"gc_full_collection_threshold": option})
 
     def test_large_delivery_is_not_page_chunked_and_snapshots_indices(self):
         transfers = self.transfer([f"{i:064x}" for i in range(2051)])
